@@ -1,4 +1,6 @@
-import { createFFmpeg, fetchFile } from 'ffmpeg';
+// Access createFFmpeg and fetchFile from the global FFmpeg object
+// provided by ffmpeg.min.js when loaded via a regular <script> tag.
+const { createFFmpeg, fetchFile } = FFmpeg;
 
 const audioFileInput = document.getElementById('audioFile');
 const convertBtn = document.getElementById('convertBtn');
