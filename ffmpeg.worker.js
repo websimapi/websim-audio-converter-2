@@ -1,8 +1,19 @@
 // FFmpeg Worker implementation
 self.importScripts('/ffmpeg.min.js', '/ffmpeg-core.min.js');
 
-const { createFFmpeg } = FFmpegWASM;
-let ffmpeg = null;
+// Create a custom FFmpeg instance that works in a Web Worker context
+const ffmpeg = (() => {
+  const { createFFmpeg } = FFmpegWASM;
+  const instance = createFFmpeg({
+    log: true,
+    corePath: '/ffmpeg-core.min.js'
+  });
+  
+  return instance;
+})();
+
+// Track if ffmpeg is loaded
+let ffmpegLoaded = false;
 
 self.onmessage = async function(e) {
   const { type, data, id } = e.data;
@@ -10,18 +21,20 @@ self.onmessage = async function(e) {
   try {
     switch (type) {
       case 'load':
-        if (!ffmpeg) {
-          ffmpeg = createFFmpeg();
-          
+        if (!ffmpegLoaded) {
+          // Set up logger
           ffmpeg.setLogger((message) => {
             self.postMessage({ type: 'log', data: message });
           });
           
+          // Set up progress handler
           ffmpeg.setProgress((progress) => {
             self.postMessage({ type: 'progress', data: progress });
           });
           
+          // Load ffmpeg
           await ffmpeg.load();
+          ffmpegLoaded = true;
           
           self.postMessage({ type: 'loaded', id, success: true });
         } else {
@@ -30,25 +43,25 @@ self.onmessage = async function(e) {
         break;
         
       case 'exec':
-        if (!ffmpeg) throw new Error('FFmpeg not loaded');
-        const result = await ffmpeg.run(data.args);
+        if (!ffmpegLoaded) throw new Error('FFmpeg not loaded');
+        const result = await ffmpeg.run(...data.args);
         self.postMessage({ type: 'exec', id, data: result });
         break;
         
       case 'writeFile':
-        if (!ffmpeg) throw new Error('FFmpeg not loaded');
+        if (!ffmpegLoaded) throw new Error('FFmpeg not loaded');
         await ffmpeg.writeFile(data.path, data.fileData);
         self.postMessage({ type: 'writeFile', id, success: true });
         break;
         
       case 'readFile':
-        if (!ffmpeg) throw new Error('FFmpeg not loaded');
+        if (!ffmpegLoaded) throw new Error('FFmpeg not loaded');
         const fileData = await ffmpeg.readFile(data.path, data.encoding);
         self.postMessage({ type: 'readFile', id, data: fileData });
         break;
         
       case 'deleteFile':
-        if (!ffmpeg) throw new Error('FFmpeg not loaded');
+        if (!ffmpegLoaded) throw new Error('FFmpeg not loaded');
         await ffmpeg.deleteFile(data.path);
         self.postMessage({ type: 'deleteFile', id, success: true });
         break;
@@ -60,4 +73,3 @@ self.onmessage = async function(e) {
     self.postMessage({ type: 'error', id, error: error.message });
   }
 };
-
