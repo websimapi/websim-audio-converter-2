@@ -1,37 +1,59 @@
-// Access createFFmpeg and fetchFile from the global FFmpeg object
-// provided by ffmpeg.min.js when loaded via a regular <script> tag.
-const { createFFmpeg, fetchFile } = FFmpeg;
+// Access the FFmpeg class from the global FFmpegWASM object
+// provided by the new ffmpeg.min.js
+const { FFmpeg } = FFmpegWASM; 
 
 const audioFileInput = document.getElementById('audioFile');
 const convertBtn = document.getElementById('convertBtn');
 const statusDiv = document.getElementById('status');
 const downloadLink = document.getElementById('downloadLink');
+const logDiv = document.getElementById('log');
 
-let ffmpeg;
+let ffmpeg = null; 
 let selectedFile = null;
+
+// Helper function to fetch file data as Uint8Array
+async function getFileData(file) {
+    const arrayBuffer = await file.arrayBuffer();
+    return new Uint8Array(arrayBuffer);
+}
+
 
 async function loadFFmpeg() {
     statusDiv.textContent = 'Loading ffmpeg-core.js... This might take a moment.';
+    logDiv.textContent = ''; 
     try {
-        ffmpeg = createFFmpeg({ log: true });
+        ffmpeg = new FFmpeg();
+
+        ffmpeg.on('log', ({ type, message }) => {
+             logDiv.textContent += `${message}\n`; 
+             logDiv.scrollTop = logDiv.scrollHeight; 
+        });
+
+        ffmpeg.on('progress', ({ progress, time }) => {
+            const percentage = Math.round(progress * 100);
+            statusDiv.textContent = `Converting... ${percentage}% (Time: ${Math.round(time / 1000)}s)`;
+        });
+
+
         await ffmpeg.load();
         statusDiv.textContent = 'FFmpeg loaded. Please select an audio file.';
-        audioFileInput.disabled = false; // Enable file input after loading
+        audioFileInput.disabled = false; 
     } catch (error) {
         console.error('Error loading FFmpeg:', error);
         statusDiv.textContent = 'Failed to load FFmpeg. Please refresh the page.';
-        // Keep file input disabled if FFmpeg fails to load
+        logDiv.textContent = `Error loading FFmpeg: ${error}`;
     }
 }
 
 audioFileInput.addEventListener('change', (event) => {
     selectedFile = event.target.files[0];
-    if (selectedFile && ffmpeg && ffmpeg.isLoaded()) { // Check if ffmpeg is loaded
+    if (selectedFile && ffmpeg && ffmpeg.loaded) {
         convertBtn.disabled = false;
         statusDiv.textContent = `Selected file: ${selectedFile.name}`;
-        downloadLink.style.display = 'none'; // Hide previous download link
-        downloadLink.href = ''; // Clear previous blob URL
-    } else if (!ffmpeg || !ffmpeg.isLoaded()){
+        downloadLink.style.display = 'none'; 
+        downloadLink.href = ''; 
+        logDiv.textContent = ''; 
+    } else if (!ffmpeg || !ffmpeg.loaded){
          statusDiv.textContent = 'FFmpeg is still loading or failed to load. Please wait or refresh.';
          convertBtn.disabled = true;
     } else {
@@ -41,55 +63,50 @@ audioFileInput.addEventListener('change', (event) => {
 });
 
 convertBtn.addEventListener('click', async () => {
-    if (!selectedFile || !ffmpeg || !ffmpeg.isLoaded()) {
+    if (!selectedFile || !ffmpeg || !ffmpeg.loaded) {
         statusDiv.textContent = 'Please select a file first or wait for FFmpeg to load.';
         return;
     }
 
     convertBtn.disabled = true;
-    audioFileInput.disabled = true; // Disable input during conversion
-    statusDiv.textContent = 'Converting... This might take some time depending on the file size.';
+    audioFileInput.disabled = true; 
+    statusDiv.textContent = 'Starting conversion...';
+    logDiv.textContent = '--- Conversion Log ---\n'; 
 
     try {
         const inputFileName = selectedFile.name;
-        const outputFileName = inputFileName.substring(0, inputFileName.lastIndexOf('.')) + '.mp3';
+        const baseName = inputFileName.substring(0, inputFileName.lastIndexOf('.')) || inputFileName;
+        const outputFileName = `${baseName}_converted.mp3`;
 
-        ffmpeg.FS('writeFile', inputFileName, await fetchFile(selectedFile));
+        const fileData = await getFileData(selectedFile);
+        await ffmpeg.writeFile(inputFileName, fileData);
 
-        // Run FFmpeg command: -i inputFileName outputFileName.mp3
-        await ffmpeg.run('-i', inputFileName, outputFileName);
+        await ffmpeg.exec(['-i', inputFileName, outputFileName]);
 
-        const data = ffmpeg.FS('readFile', outputFileName);
+        const data = await ffmpeg.readFile(outputFileName);
 
-        // Create a Blob from the data
         const blob = new Blob([data.buffer], { type: 'audio/mpeg' });
         const url = URL.createObjectURL(blob);
 
-        // Update the download link
         downloadLink.href = url;
         downloadLink.download = outputFileName;
         downloadLink.style.display = 'inline-block';
         statusDiv.textContent = 'Conversion successful! Click the link below to download.';
 
-        // Clean up filesystem
-        ffmpeg.FS('unlink', inputFileName);
-        ffmpeg.FS('unlink', outputFileName);
+        await ffmpeg.deleteFile(inputFileName);
+        await ffmpeg.deleteFile(outputFileName);
 
     } catch (error) {
         console.error('Error during conversion:', error);
-        statusDiv.textContent = 'An error occurred during conversion. Check the console for details.';
+        statusDiv.textContent = 'An error occurred during conversion. Check the console/log for details.';
+        logDiv.textContent += `\n--- ERROR ---\n ${error}`;
     } finally {
-        // Re-enable controls regardless of success or failure
-        // Keep convertBtn disabled until a new file is potentially selected
-        // convertBtn.disabled = false;
-        audioFileInput.disabled = false; // Re-enable file input
-        // Reset selected file state to force re-selection for another conversion
+        audioFileInput.disabled = false; 
         selectedFile = null;
-        audioFileInput.value = ''; // Clear the file input display
-        convertBtn.disabled = true; // Disable convert button until new file selected
+        audioFileInput.value = ''; 
+        convertBtn.disabled = true; 
     }
 });
 
-// Initialize FFmpeg when the script loads
-audioFileInput.disabled = true; // Disable file input initially
+audioFileInput.disabled = true; 
 loadFFmpeg();
