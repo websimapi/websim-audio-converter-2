@@ -20,8 +20,13 @@
     <!-- Load ffmpeg.min.js from CDN via CORS proxy -->
     <!-- Ensure the version (e.g., 0.12.6) matches the core version used in script.js -->
     <!-- Try a different proxy -->
+    <!-- This should create a global FFmpegWASM object -->
     <script src="https://api.allorigins.win/raw?url=https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.6/dist/umd/ffmpeg.min.js"></script>
-    <!-- The script above should create a global FFmpegWASM object -->
+
+    <!-- Load @ffmpeg/util for fetchFile helper -->
+    <!-- This should create a global FFmpegUtil object -->
+    <script src="https://api.allorigins.win/raw?url=https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/umd/util.min.js"></script>
+
 
     <!-- Load the main script; ensure it's not type="module" -->
     <script src="script.js"></script>

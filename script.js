@@ -1,6 +1,9 @@
 // Use createFFmpeg from the global FFmpegWASM object provided by the UMD script
 // loaded in index.html (ffmpeg.min.js)
-const { FFmpeg: createFFmpeg, fetchFile } = FFmpegWASM; // Use FFmpegWASM global
+// FFmpegWASM should contain { FFmpeg: Class, FFFSType: Enum }
+// FFmpegUtil should contain { fetchFile: Function }
+const { FFmpeg } = FFmpegWASM; // Get the FFmpeg class constructor
+const { fetchFile } = FFmpegUtil; // Get fetchFile from FFmpegUtil global
 
 const audioFileInput = document.getElementById('audioFile');
 const convertBtn = document.getElementById('convertBtn');
@@ -43,12 +46,17 @@ async function loadFFmpeg() {
         if (typeof FFmpegWASM === 'undefined') {
              throw new Error("FFmpegWASM global object not found. Check if ffmpeg.min.js loaded correctly.");
         }
-        // Check if createFFmpeg function exists on FFmpegWASM
-        if (typeof createFFmpeg === 'undefined') {
-            throw new Error("createFFmpeg function not found on FFmpegWASM object. The UMD script might be incompatible or corrupted.");
+        // Check if the FFmpeg class exists on FFmpegWASM
+        if (typeof FFmpeg === 'undefined') {
+            throw new Error("FFmpeg class not found on FFmpegWASM object. The UMD script might be incompatible or corrupted.");
+        }
+         // Check if FFmpegUtil object exists and has fetchFile
+        if (typeof FFmpegUtil === 'undefined' || typeof FFmpegUtil.fetchFile === 'undefined') {
+            throw new Error("FFmpegUtil or FFmpegUtil.fetchFile not found. Check if util.min.js loaded correctly.");
         }
 
-        ffmpeg = createFFmpeg({
+        // Instantiate the FFmpeg class using 'new'
+        ffmpeg = new FFmpeg({
             log: true, // Enable logging from ffmpeg-core
             // Pass the proxied URLs for core assets
             coreURL: CORE_URL,
@@ -58,15 +66,15 @@ async function loadFFmpeg() {
 
         logDiv.textContent += 'FFmpeg instance created.\n';
 
-        // Setup logger and progress handlers
-        ffmpeg.setLogger(({ type, message }) => {
+        // Setup logger and progress handlers using 'on' method
+        ffmpeg.on('log', ({ type, message }) => {
             // Ensure message is a string before appending
             const logMessage = typeof message === 'string' ? message : JSON.stringify(message);
             logDiv.textContent += `[${type || 'info'}] ${logMessage}\n`;
             logDiv.scrollTop = logDiv.scrollHeight; // Auto-scroll
         });
 
-        ffmpeg.setProgress(({ progress, time }) => {
+        ffmpeg.on('progress', ({ progress, time }) => {
             // Progress is reported from 0 to 1
             if (progress >= 0 && progress <= 1) {
                 const percentage = Math.round(progress * 100);
@@ -91,8 +99,8 @@ async function loadFFmpeg() {
 
         logDiv.textContent += 'ffmpeg.load() process finished.\n';
 
-        // Use the isLoaded property (check if it exists first, older versions might not have it)
-        const isLoaded = typeof ffmpeg.isLoaded === 'function' ? ffmpeg.isLoaded() : (typeof ffmpeg.loaded === 'boolean' ? ffmpeg.loaded : false);
+        // Use the loaded property (boolean) or isLoaded() method if available
+        const isLoaded = ffmpeg.loaded || (typeof ffmpeg.isLoaded === 'function' && ffmpeg.isLoaded());
 
         if (isLoaded) {
             logDiv.textContent += 'FFmpeg successfully loaded!\n';
@@ -125,7 +133,7 @@ async function loadFFmpeg() {
 
 audioFileInput.addEventListener('change', (event) => {
     selectedFile = event.target.files[0];
-    const isLoaded = typeof ffmpeg?.isLoaded === 'function' ? ffmpeg.isLoaded() : (typeof ffmpeg?.loaded === 'boolean' ? ffmpeg.loaded : false);
+    const isLoaded = ffmpeg?.loaded || (typeof ffmpeg?.isLoaded === 'function' && ffmpeg.isLoaded());
     if (selectedFile && ffmpeg && isLoaded) {
         convertBtn.disabled = false;
         statusDiv.textContent = `Selected file: ${selectedFile.name}`;
@@ -142,7 +150,7 @@ audioFileInput.addEventListener('change', (event) => {
 });
 
 convertBtn.addEventListener('click', async () => {
-    const isLoaded = typeof ffmpeg?.isLoaded === 'function' ? ffmpeg.isLoaded() : (typeof ffmpeg?.loaded === 'boolean' ? ffmpeg.loaded : false);
+    const isLoaded = ffmpeg?.loaded || (typeof ffmpeg?.isLoaded === 'function' && ffmpeg.isLoaded());
     if (!selectedFile || !ffmpeg || !isLoaded) {
         statusDiv.textContent = 'Please select a file first or wait for FFmpeg to load properly.';
         return;
@@ -163,31 +171,26 @@ convertBtn.addEventListener('click', async () => {
         logDiv.textContent += `Input file: ${safeInputFileName}\n`;
         logDiv.textContent += `Output file: ${outputFileName}\n`;
 
-        // Use fetchFile to read the file data
+        // Use fetchFile from FFmpegUtil to read the file data
         logDiv.textContent += `Reading ${safeInputFileName} using fetchFile...\n`;
-        const fileData = await fetchFile(selectedFile);
+        const fileData = await fetchFile(selectedFile); // Use the imported fetchFile
         logDiv.textContent += `Read complete. Size: ${fileData.byteLength} bytes.\n`;
 
-        logDiv.textContent += `Writing ${safeInputFileName} to virtual filesystem...\n`;
-        // Use the FS method available on the ffmpeg instance
-        await ffmpeg.FS('writeFile', safeInputFileName, fileData);
+        logDiv.textContent += `Writing ${safeInputFileName} to virtual filesystem using writeFile...\n`;
+        // Use the writeFile method available on the ffmpeg instance
+        await ffmpeg.writeFile(safeInputFileName, fileData);
         logDiv.textContent += `Write complete.\n`;
 
         logDiv.textContent += `Executing FFmpeg command: -i "${safeInputFileName}" ${outputFileName}\n`;
         statusDiv.textContent = 'Converting... (Executing FFmpeg)'; // Update status before potentially long exec
-        // Use the exec method (or run, depending on the specific version API)
-        if (typeof ffmpeg.run === 'function') {
-             await ffmpeg.run('-i', safeInputFileName, outputFileName); // Use ffmpeg.run if available
-        } else if (typeof ffmpeg.exec === 'function') {
-            await ffmpeg.exec(['-i', safeInputFileName, outputFileName]); // Use ffmpeg.exec if available
-        } else {
-            throw new Error("Neither ffmpeg.run nor ffmpeg.exec method found.");
-        }
+
+        // Use the exec method (common in v0.11+)
+        await ffmpeg.exec(['-i', safeInputFileName, outputFileName]);
         logDiv.textContent += `FFmpeg execution finished.\n`;
 
         statusDiv.textContent = 'Conversion complete. Reading output file...';
-        logDiv.textContent += `Reading ${outputFileName} from virtual filesystem...\n`;
-        const data = await ffmpeg.FS('readFile', outputFileName); // Returns Uint8Array
+        logDiv.textContent += `Reading ${outputFileName} from virtual filesystem using readFile...\n`;
+        const data = await ffmpeg.readFile(outputFileName); // Returns Uint8Array
         logDiv.textContent += `Read complete (${data.length} bytes).\n`;
 
         const blob = new Blob([data.buffer], { type: 'audio/mpeg' });
@@ -199,11 +202,11 @@ convertBtn.addEventListener('click', async () => {
         statusDiv.textContent = 'Conversion successful! Click the link below to download.';
         logDiv.textContent += `\nConversion successful! Output ready for download.\n`;
 
-        // Clean up virtual filesystem
+        // Clean up virtual filesystem using deleteFile
         try {
             logDiv.textContent += `Cleaning up virtual files...\n`;
-            await ffmpeg.FS('unlink', safeInputFileName); // Use FS.unlink
-            await ffmpeg.FS('unlink', outputFileName);
+            await ffmpeg.deleteFile(safeInputFileName);
+            await ffmpeg.deleteFile(outputFileName);
             logDiv.textContent += `Cleanup complete.\n`;
         } catch (cleanupError) {
             console.warn('Error during file cleanup:', cleanupError);
