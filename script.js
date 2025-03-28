@@ -28,7 +28,7 @@ async function loadFFmpeg() {
              // Ensure message is a string before appending
              const logMessage = typeof message === 'string' ? message : JSON.stringify(message);
              logDiv.textContent += `[${type || 'info'}] ${logMessage}\n`;
-             logDiv.scrollTop = logDiv.scrollHeight; // Auto-scroll log
+             logDiv.scrollTop = logDiv.scrollHeight;
         });
 
         ffmpeg.on('progress', ({ progress, time }) => {
@@ -43,43 +43,31 @@ async function loadFFmpeg() {
             }
         });
 
-        // --- Configuration for loading FFmpeg ---
-        // Define the paths to the core and potentially worker scripts.
-        // These paths are relative to the root of the web server.
+
+        // Explicitly provide the path to the core script
         const coreURL = '/ffmpeg-core.min.js';
-        // The ffmpeg.wasm library might try to load a worker automatically.
-        // The library's internal logic (based on the minified code) suggests
-        // it might look for a file like `814.ffmpeg.js` relative to `ffmpeg.min.js`.
-        // Since we don't have that specific worker file, we can try telling
-        // the library to use the main `ffmpeg.min.js` file itself as the worker source.
-        // This is an attempt based on the library's `classWorkerURL` option.
-        // It assumes `ffmpeg.min.js` can also run in a worker context.
-        const workerURL = '/ffmpeg.min.js';
-        // We don't have the WASM file as a separate asset, so we omit wasmURL.
-        // The library often expects the .wasm file to be in the same directory
-        // as the coreURL script, or it might be embedded in the core script.
+        // const wasmURL = '/ffmpeg-core.wasm'; // Usually needed, but not provided as an asset. Library might infer or fail.
+        // const workerURL = '/ffmpeg.worker.js'; // Usually needed, but not provided as an asset. Library might infer or fail.
 
-        const baseURLCore = new URL(coreURL, document.baseURI).href;
-        const baseURLWorker = new URL(workerURL, document.baseURI).href; // For logging
+        const baseURL = new URL(coreURL, document.baseURI).href;
+        logDiv.textContent += `Attempting to load core script from: ${baseURL}\n(This requires the core script and potentially WASM/Worker files to be accessible at the expected paths)\n`;
+        statusDiv.textContent = 'Loading ffmpeg-core.js... This might take a moment.';
 
-        logDiv.textContent += `Attempting to load core script from: ${baseURLCore}\n`;
-        logDiv.textContent += `Attempting to use worker script from: ${baseURLWorker} (using classWorkerURL)\n`;
-        statusDiv.textContent = 'Loading ffmpeg core & worker... This might take a moment.';
 
-        // Load FFmpeg with explicit paths
-        // Providing classWorkerURL explicitly tells the library where to load the worker code from.
-        await ffmpeg.load({
-            coreURL: coreURL,
-            // wasmURL: wasmURL, // Omitted as we don't have the asset
-            classWorkerURL: workerURL // Explicitly point to the main script as the worker source
-        });
+        // If loading hangs here, it's often due to:
+        // 1. The coreURL path being incorrect.
+        // 2. Missing WASM file (e.g., ffmpeg-core.wasm).
+        // 3. Missing Worker script (e.g., ffmpeg.worker.js) that ffmpeg.min.js tries to load internally.
+        // 4. Browser compatibility issues or security restrictions (CORS, COOP/COEP headers if needed).
+        await ffmpeg.load({ coreURL }); // Pass only coreURL, hoping the library can manage the rest or defaults correctly
 
-        logDiv.textContent += 'ffmpeg.load() process finished.\n';
+        logDiv.textContent += 'ffmpeg.load() process finished.\n'; // This indicates the await call returned
         if (ffmpeg.loaded) {
              logDiv.textContent += 'FFmpeg successfully loaded!\n';
              statusDiv.textContent = 'FFmpeg loaded. Please select an audio file.';
              audioFileInput.disabled = false;
         } else {
+             // Should not happen if await ffmpeg.load() resolves without error, but check just in case
              throw new Error("ffmpeg.load() completed but ffmpeg.loaded is false.");
         }
 
@@ -94,12 +82,10 @@ async function loadFFmpeg() {
         }
          // Suggest common causes
         logDiv.textContent += `\nCommon causes for loading failure:\n`;
-        logDiv.textContent += `- Network error: Check if specified script URLs loaded successfully in the browser's Network tab.\n`;
-        logDiv.textContent += `- Missing files: Ensure all required FFmpeg WASM files (core, wasm, worker) are available and correctly pathed. The .wasm file might be expected alongside the core script.\n`;
-        logDiv.textContent += `- Worker Script Issue: The library might require a specific, separate worker JS file that isn't available or correctly specified.\n`;
-        logDiv.textContent += `- Browser issues: Check the browser console for other errors (e.g., security policy violations like COOP/COEP if required by SharedArrayBuffer).\n`;
-        logDiv.textContent += `\nAttempted Core URL: ${'/ffmpeg-core.min.js'}\n`; // Show paths used
-        logDiv.textContent += `Attempted Worker URL (via classWorkerURL): ${'/ffmpeg.min.js'}\n`;
+        logDiv.textContent += `- Network error: Check if '/ffmpeg-core.min.js' (and potentially related .wasm or worker .js files) loaded successfully in the browser's Network tab.\n`;
+        logDiv.textContent += `- Missing files: Ensure all required FFmpeg WASM files (core, wasm, worker) are available and correctly named/pathed.\n`;
+        logDiv.textContent += `- Browser issues: Check the browser console for other errors (e.g., security policy violations).\n`;
+        logDiv.textContent += `Attempted to load core from: ${new URL('/ffmpeg-core.min.js', document.baseURI).href}\n`;
     }
 }
 
@@ -147,7 +133,6 @@ convertBtn.addEventListener('click', async () => {
         logDiv.textContent += `Write complete.\n`;
 
         logDiv.textContent += `Executing FFmpeg command: -i "${safeInputFileName}" ${outputFileName}\n`;
-        // Execute the conversion command
         await ffmpeg.exec(['-i', safeInputFileName, outputFileName]);
         logDiv.textContent += `FFmpeg execution finished.\n`;
 
