@@ -91,4 +91,3 @@ convertBtn.addEventListener('click', async () => {
 // Initialize FFmpeg when the script loads
 audioFileInput.disabled = true; // Disable file input initially
 loadFFmpeg();
-
