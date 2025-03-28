@@ -19,7 +19,8 @@
 
     <!-- Load ffmpeg.min.js from CDN via CORS proxy -->
     <!-- Ensure the version (e.g., 0.12.6) matches the core version used in script.js -->
-    <script src="https://corsproxy.io/?https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.6/dist/umd/ffmpeg.min.js"></script>
+    <!-- Try a different proxy -->
+    <script src="https://api.allorigins.win/raw?url=https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.6/dist/umd/ffmpeg.min.js"></script>
     <!-- The script above should create a global FFmpegWASM object -->
 
     <!-- Load the main script; ensure it's not type="module" -->

@@ -14,8 +14,8 @@ let selectedFile = null;
 // --- Configuration ---
 // Use a CORS proxy for loading core assets.
 // Choose one proxy URL:
-const PROXY_URL = 'https://corsproxy.io/?';
-// const PROXY_URL = 'https://api.allorigins.win/raw?url=';
+// const PROXY_URL = 'https://corsproxy.io/?';
+const PROXY_URL = 'https://api.allorigins.win/raw?url='; // Try this alternative proxy
 // const PROXY_URL = 'https://thingproxy.freeboard.io/fetch/';
 // Note: proxy.cors.sh requires an API key and is not used here.
 
