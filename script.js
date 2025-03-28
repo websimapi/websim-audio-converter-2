@@ -17,8 +17,8 @@ let selectedFile = null;
 // --- Configuration ---
 // Use a CORS proxy for loading core assets.
 // Choose one proxy URL:
-// const PROXY_URL = 'https://corsproxy.io/?';
-const PROXY_URL = 'https://api.allorigins.win/raw?url='; // Try this alternative proxy
+const PROXY_URL = 'https://corsproxy.io/?';
+// const PROXY_URL = 'https://api.allorigins.win/raw?url='; // Alternative proxy
 // const PROXY_URL = 'https://thingproxy.freeboard.io/fetch/';
 // Note: proxy.cors.sh requires an API key and is not used here.
 
@@ -47,7 +47,7 @@ async function loadFFmpeg() {
              throw new Error("FFmpegWASM global object not found. Check if ffmpeg.min.js loaded correctly.");
         }
         // Check if the FFmpeg class exists on FFmpegWASM
-        if (typeof FFmpeg === 'undefined') {
+        if (typeof FFmpegWASM.FFmpeg === 'undefined') { // Access FFmpeg class via FFmpegWASM.FFmpeg
             throw new Error("FFmpeg class not found on FFmpegWASM object. The UMD script might be incompatible or corrupted.");
         }
          // Check if FFmpegUtil object exists and has fetchFile
@@ -56,7 +56,7 @@ async function loadFFmpeg() {
         }
 
         // Instantiate the FFmpeg class using 'new'
-        ffmpeg = new FFmpeg({
+        ffmpeg = new FFmpegWASM.FFmpeg({ // Use the class directly from FFmpegWASM
             log: true, // Enable logging from ffmpeg-core
             // Pass the proxied URLs for core assets
             coreURL: CORE_URL,
