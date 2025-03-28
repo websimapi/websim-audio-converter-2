@@ -20,7 +20,7 @@ async function getFileData(file) {
 
 async function loadFFmpeg() {
     statusDiv.textContent = 'Loading ffmpeg-core.js... This might take a moment.';
-    logDiv.textContent = ''; 
+    logDiv.textContent = '';
     try {
         ffmpeg = new FFmpeg();
 
@@ -30,18 +30,28 @@ async function loadFFmpeg() {
         });
 
         ffmpeg.on('progress', ({ progress, time }) => {
-            const percentage = Math.round(progress * 100);
-            statusDiv.textContent = `Converting... ${percentage}% (Time: ${Math.round(time / 1000)}s)`;
+            // Progress might be NaN or Infinity at the start, filter it
+            if (progress >= 0 && progress <= 1) {
+                const percentage = Math.round(progress * 100);
+                // Time might be undefined initially
+                const timeStr = time ? `(Time: ${Math.round(time / 1000)}s)` : '';
+                statusDiv.textContent = `Converting... ${percentage}% ${timeStr}`;
+            } else {
+                 statusDiv.textContent = `Converting... (Processing)`; // Fallback message
+            }
         });
 
 
-        await ffmpeg.load();
+        // Explicitly provide the path to the core script
+        const coreURL = '/ffmpeg-core.min.js';
+        await ffmpeg.load({ coreURL });
+
         statusDiv.textContent = 'FFmpeg loaded. Please select an audio file.';
         audioFileInput.disabled = false; 
     } catch (error) {
         console.error('Error loading FFmpeg:', error);
         statusDiv.textContent = 'Failed to load FFmpeg. Please refresh the page.';
-        logDiv.textContent = `Error loading FFmpeg: ${error}`;
+        logDiv.textContent = `Error loading FFmpeg: ${error}\nMake sure ffmpeg-core.min.js is accessible at ${new URL(coreURL, document.baseURI).href}`;
     }
 }
 
